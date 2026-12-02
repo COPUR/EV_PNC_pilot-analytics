@@ -1,36 +1,24 @@
 # EV_PNC_pilot-analytics
 
-Deterministic pilot measurement, privacy enforcement, cohort assignment, guest price competition auditing, and Go/No-Go reporting for the İstanbul–Bodrum EV Plug & Charge corridor pilot.
+Corridor pilot analytics and evaluation service built with **Java 26 + Spring Boot 4.1.2** under Hexagonal/DDD layering (`ADR-0012 rev 0.5`, `ADR-0021` zero-Python).
 
-**Runtime:** Python >= 3.12 (standard library only for all core modules and `unittest` suite).
+## Architecture (Hexagonal / DDD)
 
-## Modules
+- `com.evpnc.pilotanalytics.domain` (zero Spring/Jackson imports, guarded by `DomainPurityTest`):
+  - `PrivacyGuard` — rejects raw PII (TCKN, Luhn PAN, Turkish mobile, IBAN, VIN, email) and raw GPS (`lat`/`lon`), coarsening coordinates into grid cells.
+  - `CohortAssigner` — deterministic HMAC-SHA256 `CONTROL` / `TREATMENT` assignment.
+  - `PriceSheetEvaluator` — `ADR-0006` guest price calculation and K8 <= 15% direct-card band evaluation.
+  - `KpiEngine` — order-independent Union-Find EVSE deduplication and `KPI-1`..`KPI-7` overall and cohort aggregations.
+  - `K1CountEngine` — K1 / K1-H corridor coverage evidence evaluation.
+  - `DashboardBuilder` — executive `GO` / `HOLD` dashboard synthesis.
+- `com.evpnc.pilotanalytics.adapter`:
+  - `PilotAnalyticsController` — REST endpoints under `/api/v1/pilot/*` with RFC 9457 `ProblemDetail` handling and `/actuator/health/{liveness,readiness}` on virtual threads.
+  - `K1ReportService` — JSON index / CSV channel loader and batch CLI (`--k1-cli`).
 
-| Module | Purpose | Spec / Card |
-|---|---|---|
-| `pilot_analytics.evidence.k1_count` | Daily K1 & K1-H reachable EVSE evidence counter across channels, families, and power classes | `C-03`, `T-CP-16`, `CP-ACCESS-003` |
-| `pilot_analytics.privacy` | Strict pseudonymous-ID & payload guard rejecting email, TCKN, phone, VIN, IBAN, Luhn PAN, and raw GPS coordinates + 90-day cell coarsening | `CP-KPI-004`, `ADR-0013` |
-| `pilot_analytics.assignment` | Deterministic HMAC-SHA256 `CONTROL` / `TREATMENT` cohort assignment keyed by pseudonymous `driver_ref` | `CP-KPI-002` |
-| `pilot_analytics.price_sheet` | ADR-0006 TL/kWh guest price formula, 20% margin cap check, and >15% direct card premium flagging | `CP-PRICE-001..003`, `ADR-0006` |
-| `pilot_analytics.kpis` | Batch KPI-1..KPI-7 aggregation split by family, cluster, normal/peak, and cohort + Union-Find cross-source EVSE deduplication | `CP-KPI-001`, `CP-DATA-005`, `C-02` |
-| `pilot_analytics.dashboard` | Daily Go/No-Go verdict (`GO`/`CONDITIONAL`/`NO_GO`) and JSON/Markdown dashboard exporter | `T-CP-19`, `go-no-go.md` |
-
-## Quickstart
+## Verification
 
 ```bash
-# Run full stdlib unittest suite without writing bytecode caches
-PYTHONPATH=src PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
-
-# Run K1 evidence report on sample corridor index & channels
-PYTHONPATH=src PYTHONDONTWRITEBYTECODE=1 python3 -m pilot_analytics.evidence.k1_count \
-  --index evidence/samples/index-sample.json \
-  --channels evidence/samples/channels-sample.csv \
-  --as-of 2026-11-03 \
-  --json-out /tmp/k1.json \
-  --md-out /tmp/k1.md
+./gradlew clean check --no-daemon
 ```
 
-## Governance & CI
-
-- Apache-2.0 licensed (`LICENSE`); zero third-party runtime dependencies.
-- CI executes `python3 -m unittest discover -s tests -v`, `gitleaks`, `audit.py`, and AI PR review (`review / verdict`).
+Apache-2.0.
