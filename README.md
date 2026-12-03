@@ -64,6 +64,8 @@ Exposed endpoints:
 ./gradlew bootRun --no-daemon --args="--k1-cli --index evidence/samples/index-sample.json --channels evidence/samples/channels-sample.csv --as-of 2026-11-03 --json-out build/k1.json --md-out build/k1.md"
 ```
 
+See [docs/k1-count.md](docs/k1-count.md) for K1 / K1-H gate definitions and input CSV/JSON schema details.
+
 ## How to Test
 
 Run the full CI verification suite (Checkstyle lint, unit tests, domain purity test, and end-to-end HTTP smoke test):
