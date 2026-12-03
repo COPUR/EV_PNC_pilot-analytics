@@ -81,4 +81,53 @@ class KpiEngineTest {
             List.of(), List.of(), List.of(), List.of()
         ));
     }
+
+    @Test
+    void deduplicateHandlesEmptyDistinctAttributesAndTransitiveChains() {
+        assertEquals(Map.of(), KpiEngine.deduplicateEvses(List.of()));
+        List<EvseCandidate> cands = List.of(
+            new EvseCandidate("Z1", "src", "ZES", "CELL-1", "DC", 150.0),
+            new EvseCandidate("Z2", "src", "ZES", "CELL-1", "DC", 154.0),
+            new EvseCandidate("Z3", "src", "ZES", "CELL-1", "DC", 158.0),
+            new EvseCandidate("Z4", "src", "ZES", "CELL-2", "DC", 150.0),
+            new EvseCandidate("Z5", "src", "ZES", "CELL-1", "AC", 150.0),
+            new EvseCandidate("Z6", "src", "ZES", "CELL-1", "DC", 200.0)
+        );
+        Map<String, List<String>> clusters = KpiEngine.deduplicateEvses(cands);
+        assertEquals(List.of("Z1", "Z2", "Z3"), clusters.get("Z1"));
+        assertEquals(List.of("Z4"), clusters.get("Z4"));
+        assertEquals(List.of("Z5"), clusters.get("Z5"));
+        assertEquals(List.of("Z6"), clusters.get("Z6"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void computeKpisHandlesEmptySlicesAndNonTypedFields() {
+        Map<String, Object> empty = KpiEngine.computeKpis(
+            List.of(), List.of(), List.of(), List.of(), List.of(), List.of()
+        );
+        Map<String, Object> ov = (Map<String, Object>) empty.get("overall");
+        assertEquals(0.0, ov.get("KPI-1"));
+        assertEquals(0.0, ov.get("KPI-2"));
+        assertEquals(0.0, ov.get("KPI-3"));
+        assertEquals(0.0, ov.get("KPI-4"));
+        assertEquals(0.0, ov.get("KPI-5"));
+        assertEquals(0.0, ov.get("KPI-6"));
+        assertEquals(0.0, ov.get("KPI-7"));
+        assertEquals(Map.of(), empty.get("by_cohort"));
+
+        Map<String, Object> malformed = KpiEngine.computeKpis(
+            List.of(Map.of("session_id", "ses-x", "wait_minutes", "bad")),
+            List.of(Map.of("trip_id", "trp-x", "planned_minutes", 0.0, "actual_minutes", 10.0,
+                "alternative_offered", "yes", "alternative_selected", "yes")),
+            List.of(Map.of("driver_ref", "drv-x", "success", "true")),
+            List.of(Map.of("session_id", "ses-y", "completed_ad_hoc", "true")),
+            List.of(Map.of("concurrent_vehicles", 1, "avg_power_kw", 100.0)),
+            List.of(Map.of("k1_eligible", false, "live_within_15m", true))
+        );
+        Map<String, Object> malformedOv = (Map<String, Object>) malformed.get("overall");
+        assertEquals(0.0, malformedOv.get("KPI-1"));
+        assertEquals(0.0, malformedOv.get("KPI-6"));
+        assertEquals(0.0, malformedOv.get("KPI-7"));
+    }
 }

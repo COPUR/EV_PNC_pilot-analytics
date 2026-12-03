@@ -1,6 +1,7 @@
 package com.evpnc.pilotanalytics;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -189,5 +190,84 @@ class K1CountEngineTest {
         }, new PrintStream(errBuf));
         assertEquals(2, badRc);
         assertTrue(errBuf.toString().contains("channel"));
+    }
+
+    @Test
+    void validatesK1hThresholdPassFailAndDraftGeometryWarning() {
+        CorridorIndex draftIdx = index("draft-waypoints",
+            entry("E0", 180, "DC", List.of("M"), true),
+            entry("E1", 180, "DC", List.of("M"), true)
+        );
+        List<ChannelRow> rows = List.of(
+            row("E0", "HUB", "confirmed", "HUBJECT"),
+            row("E1", "BILATERAL_OCPI", "confirmed", "")
+        );
+        K1Report passK1h = K1CountEngine.buildReport(draftIdx, rows, AS_OF, 0.20);
+        assertEquals("PASS", passK1h.gates().get("K1-H").get("status"));
+        assertEquals(true, passK1h.k1h().get("meets_threshold"));
+        assertTrue(passK1h.warnings().stream().anyMatch(w -> w.contains("draft/approximate")));
+        assertEquals(passK1h.totals(), K1CountEngine.toMap(passK1h).get("totals"));
+
+        K1Report failK1h = K1CountEngine.buildReport(draftIdx, rows, AS_OF, 0.75);
+        assertEquals("FAIL", failK1h.gates().get("K1-H").get("status"));
+        assertEquals(false, failK1h.k1h().get("meets_threshold"));
+
+        K1Report emptyConfirmed = K1CountEngine.buildReport(index("routed"), List.of(), AS_OF, 0.20);
+        assertNull(emptyConfirmed.k1h().get("share_of_k1"));
+        assertEquals("FAIL", emptyConfirmed.gates().get("K1-H").get("status"));
+    }
+
+    @Test
+    void readChannelsRejectsMalformedCsvsAndSkipsBlankLines(@TempDir Path tmp) throws IOException {
+        assertThrows(K1InputException.class, () -> K1CountEngine.readChannels(tmp.resolve("missing.csv")));
+
+        Path emptyCsv = tmp.resolve("empty.csv");
+        Files.writeString(emptyCsv, "");
+        assertThrows(K1InputException.class, () -> K1CountEngine.readChannels(emptyCsv));
+
+        Path missingCol = tmp.resolve("missing-col.csv");
+        Files.writeString(missingCol, "evse_uid,channel\nA,GUEST\n");
+        assertThrows(K1InputException.class, () -> K1CountEngine.readChannels(missingCol));
+
+        List<String> invalidRows = List.of(
+            ",GUEST,confirmed,,ref,2026-11-01",
+            "A,GUEST,bogus,,ref,2026-11-01",
+            "A,HUB,confirmed,,ref,2026-11-01",
+            "A,GUEST,confirmed,HUBJECT,ref,2026-11-01",
+            "A,GUEST,confirmed,,,2026-11-01"
+        );
+        String header = "evse_uid,channel,status,hub,evidence_ref,evidence_date\n";
+        for (int i = 0; i < invalidRows.size(); i++) {
+            Path p = tmp.resolve("bad-" + i + ".csv");
+            Files.writeString(p, header + invalidRows.get(i) + "\n");
+            assertThrows(K1InputException.class, () -> K1CountEngine.readChannels(p));
+        }
+
+        Path withBlank = tmp.resolve("blank.csv");
+        Files.writeString(withBlank,
+            "evse_uid,channel,status,hub,evidence_ref,evidence_date\n\nA,GUEST,confirmed,,ref,2026-11-01\n   \n");
+        assertEquals(1, K1CountEngine.readChannels(withBlank).size());
+    }
+
+    @Test
+    void cliHelperChecksInvocationFlagsMissingArgsAndMissingIndex(@TempDir Path tmp) {
+        assertTrue(K1ReportService.isCliInvocation(new String[]{"--k1-cli"}));
+        assertTrue(K1ReportService.isCliInvocation(new String[]{"--index", "idx.json"}));
+        assertFalse(K1ReportService.isCliInvocation(new String[]{"--server.port=8080"}));
+
+        assertThrows(K1InputException.class, () -> K1ReportService.readIndex(tmp.resolve("missing.json")));
+
+        ByteArrayOutputStream usageErr = new ByteArrayOutputStream();
+        int missingArgsRc = K1ReportService.runCli(new String[]{"--k1-cli"}, new PrintStream(usageErr));
+        assertEquals(2, missingArgsRc);
+        assertTrue(usageErr.toString().contains("usage:"));
+
+        Path root = Path.of(System.getProperty("pilot.root", ".")).toAbsolutePath().normalize();
+        int k1hRc = K1ReportService.runCli(new String[]{
+            "--index", root.resolve("evidence/samples/index-sample.json").toString(),
+            "--channels", root.resolve("evidence/samples/channels-sample.csv").toString(),
+            "--k1h-min-share", "0.20"
+        }, System.err);
+        assertEquals(0, k1hRc);
     }
 }
