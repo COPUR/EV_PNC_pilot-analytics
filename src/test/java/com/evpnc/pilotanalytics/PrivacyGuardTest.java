@@ -88,8 +88,9 @@ class PrivacyGuardTest {
     @Test
     void acceptsNonMatchingNumbersAndAlphaOnly17CharTokens() {
         String zeroLeading11 = "01234567890";
-        String badCheck10Tckn = "12345678900";
         String validTckn = makeValidTckn("123456789");
+        int wrongTenthDigit = ((validTckn.charAt(9) - '0') + 1) % 10;
+        String badCheck10Tckn = validTckn.substring(0, 9) + wrongTenthDigit + validTckn.charAt(10);
         int wrongLastDigit = ((validTckn.charAt(10) - '0') + 1) % 10;
         String badCheck11Tckn = validTckn.substring(0, 10) + wrongLastDigit;
 
