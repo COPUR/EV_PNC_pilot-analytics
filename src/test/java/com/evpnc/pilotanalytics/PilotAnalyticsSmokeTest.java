@@ -131,4 +131,61 @@ class PilotAnalyticsSmokeTest {
             .andExpect(jsonPath("$.kpi_statuses['KPI-7'].status").value("PASS"))
             .andExpect(jsonPath("$.price_sheet.passes_k8_average").value(true));
     }
+
+    @Test
+    void emptyKpiRequestDefaultsSlicesAndFailingGateProducesHold() throws Exception {
+        MvcResult emptyKpis = mockMvc.perform(post("/api/v1/pilot/kpis")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.overall['KPI-1']").value(0.0))
+            .andExpect(jsonPath("$.overall['KPI-7']").value(0.0))
+            .andReturn();
+
+        String holdDashboardBody = """
+            {
+              "asOf": "2026-11-30",
+              "k1Report": {
+                "gates": {
+                  "K1": {"status": "FAIL"},
+                  "K1-H": {"status": "OPEN"}
+                }
+              },
+              "kpis": %s,
+              "priceSheet": {"passes_k8_average": false}
+            }
+            """.formatted(emptyKpis.getResponse().getContentAsString());
+
+        mockMvc.perform(post("/api/v1/pilot/dashboard")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(holdDashboardBody))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.verdict").value("HOLD"))
+            .andExpect(jsonPath("$.kpi_statuses['KPI-7'].status").value("FAIL"));
+    }
+
+    @Test
+    void pricingPolicyViolationReturnsRfc9457ProblemDetail() throws Exception {
+        String invalidMarginBody = """
+            [
+              {
+                "evseUid": "TR*ZES*SMOKE2",
+                "channel": "GUEST",
+                "b2bEnergyTlKwh": 7.0,
+                "nonEnergyComponentsTl": 0.0,
+                "referenceSessionKwh": 25.0,
+                "margin": 0.25,
+                "vat": 0.20,
+                "directCardPriceTlKwh": 10.0
+              }
+            ]
+            """;
+
+        mockMvc.perform(post("/api/v1/pilot/price-sheet")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(invalidMarginBody))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.title").value("Domain Guardrail Violation"))
+            .andExpect(jsonPath("$.type").value("https://evpnc.example/problems/domain-guardrail-violation"));
+    }
 }
