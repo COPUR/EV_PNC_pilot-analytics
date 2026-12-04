@@ -42,4 +42,26 @@ class DashboardBuilderTest {
         String md = DashboardBuilder.renderDashboardMarkdown(dash);
         assertTrue(md.startsWith("# Corridor Pilot Dashboard (2026-11-30)"));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void buildDashboardProducesHoldWhenGatesOrKpisFail() {
+        Map<String, Object> failingKpis = Map.of("overall", Map.of(
+            "KPI-1", 15.0,
+            "KPI-2", 0.25,
+            "KPI-3", 0.10,
+            "KPI-4", 0.10,
+            "KPI-5", 0.10,
+            "KPI-6", 0.50,
+            "KPI-7", "missing"
+        ));
+        Map<String, Object> k1Fail = Map.of("gates", Map.of("K1", Map.of("status", "FAIL")));
+        Map<String, Object> k8Fail = Map.of("passes_k8_average", false);
+
+        Map<String, Object> dash = DashboardBuilder.buildDashboard("2026-11-30", k1Fail, failingKpis, k8Fail);
+        assertEquals("HOLD", dash.get("verdict"));
+        Map<String, Map<String, Object>> statuses = (Map<String, Map<String, Object>>) dash.get("kpi_statuses");
+        assertTrue(statuses.values().stream().allMatch(v -> "FAIL".equals(v.get("status"))));
+        assertTrue(DashboardBuilder.renderDashboardMarkdown(dash).contains("**Verdict:** HOLD"));
+    }
 }
