@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.evpnc.pilotanalytics.domain.CohortAssigner;
 import com.evpnc.pilotanalytics.domain.PrivacyGuard.PrivacyViolationException;
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 
 class CohortAssignerTest {
@@ -35,5 +36,23 @@ class CohortAssignerTest {
     void rejectsPiiAsDriverRef() {
         assertThrows(PrivacyViolationException.class,
             () -> CohortAssigner.assignCohort("user@example.com", "secret"));
+    }
+
+    @Test
+    void rejectsNullOrEmptySecretKeyAndMatchesByteArrayOverload() {
+        assertThrows(IllegalArgumentException.class,
+            () -> CohortAssigner.assignCohort("drv_abc123", (String) null));
+        assertThrows(IllegalArgumentException.class,
+            () -> CohortAssigner.assignCohort("drv_abc123", ""));
+        assertThrows(IllegalArgumentException.class,
+            () -> CohortAssigner.assignCohort("drv_abc123", (byte[]) null));
+        assertThrows(IllegalArgumentException.class,
+            () -> CohortAssigner.assignCohort("drv_abc123", new byte[0]));
+
+        String key = "pilot-secret-key";
+        assertEquals(
+            CohortAssigner.assignCohort("drv_abc123", key),
+            CohortAssigner.assignCohort("drv_abc123", key.getBytes(StandardCharsets.UTF_8))
+        );
     }
 }

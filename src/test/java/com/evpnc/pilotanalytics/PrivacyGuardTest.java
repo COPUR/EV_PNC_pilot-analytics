@@ -74,4 +74,34 @@ class PrivacyGuardTest {
         assertTrue(cell.startsWith("CELL-"));
         PrivacyGuard.assertNoPii(Map.of("trip_id", "trip-1", "cell_id", cell), "$");
     }
+
+    @Test
+    void rejectsNullIdAndPiiInsideListsOrRefFields() {
+        assertThrows(PrivacyViolationException.class,
+            () -> PrivacyGuard.assertPseudonymousId(null, "driver_ref"));
+        assertThrows(PrivacyViolationException.class,
+            () -> PrivacyGuard.assertNoPii(List.of("safe-note", "contact@example.com"), "notes"));
+        assertThrows(PrivacyViolationException.class,
+            () -> PrivacyGuard.assertNoPii(Map.of("driver_ref", "05321234567"), "sessions"));
+    }
+
+    @Test
+    void acceptsNonMatchingNumbersAndAlphaOnly17CharTokens() {
+        String zeroLeading11 = "01234567890";
+        String validTckn = makeValidTckn("123456789");
+        int wrongTenthDigit = ((validTckn.charAt(9) - '0') + 1) % 10;
+        String badCheck10Tckn = validTckn.substring(0, 9) + wrongTenthDigit + validTckn.charAt(10);
+        int wrongLastDigit = ((validTckn.charAt(10) - '0') + 1) % 10;
+        String badCheck11Tckn = validTckn.substring(0, 10) + wrongLastDigit;
+
+        String validPan = makeLuhnPan("411111111111111");
+        int wrongLuhnDigit = ((validPan.charAt(15) - '0') + 1) % 10;
+        String nonLuhn16 = validPan.substring(0, 15) + wrongLuhnDigit;
+
+        assertEquals(zeroLeading11, PrivacyGuard.assertPseudonymousId(zeroLeading11, "ref"));
+        assertEquals(badCheck10Tckn, PrivacyGuard.assertPseudonymousId(badCheck10Tckn, "ref"));
+        assertEquals(badCheck11Tckn, PrivacyGuard.assertPseudonymousId(badCheck11Tckn, "ref"));
+        assertEquals(nonLuhn16, PrivacyGuard.assertPseudonymousId(nonLuhn16, "ref"));
+        assertEquals("ABCDEFGHJKLMNPRST", PrivacyGuard.assertPseudonymousId("ABCDEFGHJKLMNPRST", "ref"));
+    }
 }

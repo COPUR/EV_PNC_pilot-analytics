@@ -3,7 +3,7 @@
 K1 is the gate criterion "reachable EVSEs on the Istanbul-Bodrum corridor across all channels: at least 120, at least 45 of them DC". K1-H is the part reached through Hubject (ZES). The count is the evidence for both at the 9 Nov interim check and the 7 Dec gate.
 
 ```bash
-uv run k1-count --index index.json --channels channels.csv --json-out k1.json --md-out k1.md
+./gradlew bootRun --no-daemon --args="--k1-cli --index evidence/samples/index-sample.json --channels evidence/samples/channels-sample.csv --json-out build/k1.json --md-out build/k1.md"
 ```
 
 - `index.json`: output of `corridor-index` in EV_PNC_telemetry (card C-01).
@@ -31,4 +31,4 @@ Until agreements exist, almost nothing is `confirmed`, and the K1 count will say
 
 - **The corridor geometry is draft** (telemetry `v0`). The report prints a warning at the top while the index says so. Do not take the count to the gate until a routed geometry exists.
 - The report is a command, not yet a scheduled job or a dashboard panel; both wait for the first environment and for the KPI jobs (T-CP-19).
-- Plain Python, no database yet: the SQL/TimescaleDB layer comes with the KPI jobs.
+- Pure Java (`K1CountEngine` and `K1ReportService` CLI per ADR-0021), no database yet: the SQL/TimescaleDB layer comes with the KPI jobs.
